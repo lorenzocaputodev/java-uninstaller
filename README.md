@@ -29,12 +29,12 @@ Script for the **complete, automated removal of Java** from Windows 10 and Windo
 - ✅ Removes `JAVA_HOME`, `JDK_HOME`, `JRE_HOME` (system and user)
 - ✅ Cleans Java entries in `PATH` (system and user) without touching the other entries: `%VARIABLES%` and the `REG_EXPAND_SZ` type are preserved
 - ✅ Stops before deleting folders and registry keys if a product could not be uninstalled
-- ✅ Detailed log (`uninstall-java-log.txt`) and meaningful exit codes
+- ✅ Detailed log (`uninstall-java-log.txt`) and exit codes that tell how the run went (see below)
 
 ## 🚀 Usage
 
 1. Download **both** files (`uninstall-java.bat` and `uninstall-java.ps1`) into the same folder, or download the repository as a ZIP
-2. Right-click `uninstall-java.bat` and choose "Run as administrator" (or just run it normally, it will request elevation on its own)
+2. Right-click `uninstall-java.bat` and choose "Run as administrator" (or run it normally: it asks for elevation on its own)
 3. **Recommended:** choose **[D]** first to preview what would be removed
 4. Run it again and choose **[Y]** to perform the removal
 5. Restart your PC to apply the changes
@@ -69,13 +69,13 @@ Anything not listed (for example a Java installed from a ZIP in a custom folder)
 
 ## 🛠️ How it works
 
-1. **Backup** – exports the environment and Java registry keys
-2. **Close processes** – terminates running Java processes to avoid locked files
-3. **Winget** – resolves the exact IDs of the installed Java packages and uninstalls them
-4. **Native uninstallers** – finds the matching *Programs and Features* entries and uninstalls them silently (MSI via `msiexec /x`, others via their quiet uninstall command), then checks that nothing is left
-5. **Folders** – deletes leftover folders (skipped if a product failed to uninstall)
-6. **Registry** – deletes the `JavaSoft` and vendor keys (skipped if a product failed to uninstall)
-7. **Environment** – removes the Java variables and Java `PATH` entries, then notifies running applications
+1. **Backup**: exports the environment and Java registry keys
+2. **Close processes**: terminates running Java processes to avoid locked files
+3. **Winget**: resolves the exact IDs of the installed Java packages and uninstalls them
+4. **Native uninstallers**: finds the matching *Programs and Features* entries and uninstalls them silently (MSI via `msiexec /x`, others via their quiet uninstall command), then checks that nothing is left
+5. **Folders**: deletes leftover folders (skipped if a product failed to uninstall)
+6. **Registry**: deletes the `JavaSoft` and vendor keys (skipped if a product failed to uninstall)
+7. **Environment**: removes the Java variables and Java `PATH` entries, then notifies running applications
 
 ### Exit codes
 
