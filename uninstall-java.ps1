@@ -50,6 +50,7 @@ $WingetIdPattern = '(?<![\w.\-])(?:' + (($WingetIdPrefixes | ForEach-Object { [r
 # DisplayName patterns of the "Uninstall" registry entries that are treated as Java.
 $JavaProductPatterns = @(
     '^Java(\(TM\))?\s'           # Oracle: "Java 8 Update 361", "Java(TM) SE Development Kit 17"
+    '^J2SE\b'                    # Sun: "J2SE Runtime Environment 5.0 Update 22"
     '\bOpenJDK\b'                # OpenJDK builds, Microsoft Build of OpenJDK, Red Hat OpenJDK
     '\b(Temurin|Adoptium|AdoptOpenJDK)\b'
     '\bAzul Zulu\b'

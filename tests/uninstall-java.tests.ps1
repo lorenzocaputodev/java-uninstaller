@@ -42,7 +42,8 @@ $javaNames = @(
     @('Zulu 17.38.21 (x64)', 'Azul Systems'),
     @('Amazon Corretto 17.0.5.8.1', 'Amazon'),
     @('BellSoft Liberica JDK 17', 'BellSoft'),
-    @('Java SE Runtime Environment', 'Sun Microsystems, Inc.')
+    @('Java SE Runtime Environment', 'Sun Microsystems, Inc.'),
+    @('J2SE Runtime Environment 5.0 Update 22', 'Sun Microsystems, Inc.')
 )
 foreach ($item in $javaNames) {
     Assert-Equal (Test-JavaProductName $item[0] $item[1]) $true "product detected: $($item[0])"
