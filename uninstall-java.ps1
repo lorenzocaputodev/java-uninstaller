@@ -220,25 +220,35 @@ function Test-JavaProductName {
     return ($Publisher -match 'Oracle|Sun Microsystems') -and ($Name -match '\bJava\b')
 }
 
+function Get-RegistryValue {
+    param([Microsoft.Win32.RegistryKey]$Key, [string]$Name)
+
+    try { return $Key.GetValue($Name) } catch { return $null }
+}
+
 function Get-JavaProduct {
     $seen = @{}
-    $products = foreach ($entry in @(Get-ItemProperty -Path $UninstallRegistryPaths -ErrorAction SilentlyContinue)) {
-        $name = [string]$entry.DisplayName
-        if (-not $name -or -not ($entry.UninstallString -or $entry.QuietUninstallString)) { continue }
-        if (-not (Test-JavaProductName $name ([string]$entry.Publisher))) { continue }
+    $products = foreach ($entry in @(Get-Item -Path $UninstallRegistryPaths -ErrorAction SilentlyContinue)) {
+        $name = [string](Get-RegistryValue $entry 'DisplayName')
+        $publisher = [string](Get-RegistryValue $entry 'Publisher')
+        $uninstall = [string](Get-RegistryValue $entry 'UninstallString')
+        $quietUninstall = [string](Get-RegistryValue $entry 'QuietUninstallString')
+        if (-not $name -or -not ($uninstall -or $quietUninstall)) { continue }
+        if (-not (Test-JavaProductName $name $publisher)) { continue }
 
-        $id = '{0}|{1}' -f $name, $entry.UninstallString
+        $id = '{0}|{1}' -f $name, $uninstall
         if ($seen.ContainsKey($id)) { continue }
         $seen[$id] = $true
 
         [pscustomobject]@{
             Name             = $name
-            Version          = [string]$entry.DisplayVersion
-            Publisher        = [string]$entry.Publisher
+            Version          = [string](Get-RegistryValue $entry 'DisplayVersion')
+            Publisher        = $publisher
             Key              = $entry.PSChildName
-            Uninstall        = [string]$entry.UninstallString
-            QuietUninstall   = [string]$entry.QuietUninstallString
-            WindowsInstaller = $entry.WindowsInstaller
+            RegistryKey      = $entry.Name
+            Uninstall        = $uninstall
+            QuietUninstall   = $quietUninstall
+            WindowsInstaller = Get-RegistryValue $entry 'WindowsInstaller'
         }
     }
     return @($products)

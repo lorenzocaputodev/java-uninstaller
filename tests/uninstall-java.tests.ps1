@@ -18,6 +18,7 @@ $source = Get-Content -LiteralPath $scriptPath -Raw
 $marker = $source.IndexOf('# --- MAIN ---')
 if ($marker -lt 0) { throw 'Main marker not found in uninstall-java.ps1' }
 . ([scriptblock]::Create($source.Substring(0, $marker)))
+$ErrorActionPreference = 'Stop'
 
 $script:Failures = 0
 $script:Checks = 0
@@ -58,6 +59,36 @@ $otherNames = @(
 )
 foreach ($item in $otherNames) {
     Assert-Equal (Test-JavaProductName $item[0] $item[1]) $false "product ignored: $($item[0])"
+}
+
+# --- Damaged entry of another program -------------------------
+$uninstallKeyPath = 'Software\JavaUninstallerTest-' + [guid]::NewGuid().ToString('N')
+$regFile = Join-Path $env:TEMP ('java-uninstaller-test-' + [guid]::NewGuid().ToString('N') + '.reg')
+$realUninstallPaths = $UninstallRegistryPaths
+try {
+    [IO.File]::WriteAllText($regFile, @"
+Windows Registry Editor Version 5.00
+
+[HKEY_CURRENT_USER\$uninstallKeyPath\A-Damaged]
+"DisplayName"="Other program"
+"UninstallString"="C:\\Other\\uninstall.exe"
+"NoModify"=hex(4):01,00,00,00,00,00,00,00,00
+
+[HKEY_CURRENT_USER\$uninstallKeyPath\B-Java]
+"DisplayName"="Eclipse Temurin JDK with Hotspot 17.0.5+8 (x64)"
+"Publisher"="Eclipse Adoptium"
+"UninstallString"="C:\\Java\\uninstall.exe"
+"@, [Text.Encoding]::Unicode)
+    Start-Process -FilePath reg.exe -ArgumentList "import `"$regFile`"" -WindowStyle Hidden -Wait
+    Set-Variable -Name UninstallRegistryPaths -Value "HKCU:\$uninstallKeyPath\*"
+    $found = @(Get-JavaProduct)
+    Assert-Equal $found.Count 1 'Java found next to a damaged entry'
+    Assert-Equal $found[0].Key 'B-Java' 'key of the Java entry'
+}
+finally {
+    Set-Variable -Name UninstallRegistryPaths -Value $realUninstallPaths
+    Remove-Item -LiteralPath $regFile -Force -ErrorAction SilentlyContinue
+    [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($uninstallKeyPath, $false)
 }
 
 # --- Uninstall command parsing --------------------------------
