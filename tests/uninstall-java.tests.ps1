@@ -151,6 +151,19 @@ foreach ($entry in $otherPathEntries) {
 Assert-Equal (Test-JavaPathEntry 'D:\tools\myjava\bin' @('D:\tools\myjava')) $true 'entry inside custom JAVA_HOME'
 Assert-Equal (Test-JavaPathEntry 'D:\tools\myjava2\bin' @('D:\tools\myjava')) $false 'sibling of custom JAVA_HOME kept'
 Assert-Equal (Test-JavaPathEntry 'C:\Windows' @('C:\')) $false 'drive-root JAVA_HOME never matches everything'
+foreach ($entry in '%SystemRoot%\system32', '%SystemRoot%\System32\Wbem', '%SystemRoot%\System32\WindowsPowerShell\v1.0\') {
+    Assert-Equal (Test-JavaPathEntry $entry @("$env:SystemRoot\System32")) $false "Windows entry kept with a wrong JAVA_HOME: $entry"
+}
+
+$homeRoot = Join-Path $env:TEMP ('java-uninstaller-test-' + [guid]::NewGuid().ToString('N'))
+try {
+    $null = New-Item -ItemType Directory -Path "$homeRoot\jdk\bin", "$homeRoot\programs\other" -Force
+    $null = New-Item -ItemType File -Path "$homeRoot\jdk\bin\java.exe"
+    Assert-Equal (Test-JavaHomeFolder "$homeRoot\jdk") $true 'JAVA_HOME with bin\java.exe accepted'
+    Assert-Equal (Test-JavaHomeFolder "$homeRoot\programs") $false 'JAVA_HOME without Java ignored'
+    Assert-Equal (Test-JavaHomeFolder "$homeRoot\removed-jdk") $true 'JAVA_HOME of a deleted JDK accepted'
+}
+finally { Remove-Item -LiteralPath $homeRoot -Recurse -Force -ErrorAction SilentlyContinue }
 
 $cleaned = Get-CleanedPath -Path '%USERPROFILE%\bin;C:\Program Files\Java\jdk-17\bin;C:\Tools;' -JavaHomes @()
 Assert-Equal $cleaned.Path '%USERPROFILE%\bin;C:\Tools;' 'cleaned PATH keeps %VARS% and trailing separator'

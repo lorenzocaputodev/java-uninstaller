@@ -288,6 +288,30 @@ function Get-UninstallCommand {
 
 # --- Environment (registry) -----------------------------------
 
+function Test-JavaHomeFolder {
+    param([string]$Path)
+
+    if ($Path.Length -le 3) { return $false }
+    return (Test-Path -LiteralPath (Join-Path $Path 'bin\java.exe')) -or -not (Test-Path -LiteralPath $Path)
+}
+
+function Get-JavaHome {
+    param([hashtable[]]$Scopes)
+
+    $folders = foreach ($scope in $Scopes) {
+        $key = $scope.Hive.OpenSubKey($scope.SubKey, $false)
+        if (-not $key) { continue }
+        foreach ($name in $JavaEnvironmentVariables) {
+            $folder = ([string](Get-RegistryValue $key $name)).Trim().Trim('"').TrimEnd('\')
+            if (-not $folder) { continue }
+            if (Test-JavaHomeFolder $folder) { $folder }
+            else { Write-Status "$name ($($scope.Name)) is not a Java folder, its PATH entries are kept: $folder" 'INFO' }
+        }
+        $key.Close()
+    }
+    return @($folders | Select-Object -Unique)
+}
+
 function Test-JavaPathEntry {
     param([string]$Entry, [string[]]$JavaHomes)
 
@@ -296,6 +320,7 @@ function Test-JavaPathEntry {
     if ($value -match '%(JAVA_HOME|JDK_HOME|JRE_HOME)%') { return $true }
 
     $expanded = [Environment]::ExpandEnvironmentVariables($value).TrimEnd('\')
+    if (($expanded + '\').StartsWith($env:SystemRoot + '\', [StringComparison]::OrdinalIgnoreCase)) { return $false }
     foreach ($javaHome in $JavaHomes) {
         # Length guard: never treat a drive root as a Java home.
         if ($javaHome.Length -gt 3 -and
@@ -431,6 +456,12 @@ foreach ($process in $running) {
     }
 }
 
+$scopes = @(
+    @{ Name = 'Machine'; Hive = [Microsoft.Win32.Registry]::LocalMachine; SubKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment' },
+    @{ Name = 'User'; Hive = [Microsoft.Win32.Registry]::CurrentUser; SubKey = 'Environment' }
+)
+$javaHomes = @(Get-JavaHome $scopes)
+
 # 3) winget ------------------------------------------------------
 Write-Step 3 'Uninstalling known packages via winget'
 if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
@@ -533,21 +564,7 @@ else {
 # 7) Environment -------------------------------------------------
 Write-Step 7 'Cleaning environment variables and PATH'
 Write-Status "User-level changes apply to the account running this script ($env:USERNAME)" 'INFO'
-$scopes = @(
-    @{ Name = 'Machine'; Hive = [Microsoft.Win32.Registry]::LocalMachine; SubKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment' },
-    @{ Name = 'User'; Hive = [Microsoft.Win32.Registry]::CurrentUser; SubKey = 'Environment' }
-)
 $writable = -not $DryRun
-$javaHomes = @()
-foreach ($scope in $scopes) {
-    $readKey = $scope.Hive.OpenSubKey($scope.SubKey, $false)
-    if (-not $readKey) { continue }
-    foreach ($name in $JavaEnvironmentVariables) {
-        $value = $readKey.GetValue($name, $null)
-        if ($value) { $javaHomes += ([string]$value).Trim().TrimEnd('\') }
-    }
-    $readKey.Close()
-}
 foreach ($scope in $scopes) {
     $key = $scope.Hive.OpenSubKey($scope.SubKey, $writable)
     if (-not $key) {
@@ -557,7 +574,7 @@ foreach ($scope in $scopes) {
     try { Invoke-EnvironmentCleanup -Key $key -ScopeName $scope.Name -JavaHomes $javaHomes }
     finally { $key.Close() }
 }
-foreach ($javaHome in ($javaHomes | Select-Object -Unique)) {
+foreach ($javaHome in $javaHomes) {
     if (Test-Path -LiteralPath $javaHome) {
         Write-Status "The old JAVA_HOME folder still exists and was not touched: $javaHome" 'INFO'
     }
