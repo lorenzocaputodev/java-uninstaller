@@ -286,6 +286,41 @@ function Get-UninstallCommand {
     return [pscustomobject]@{ Kind = 'best-effort'; FilePath = $command.FilePath; Arguments = $arguments }
 }
 
+function Export-RegistryKey {
+    param([string]$Key)
+
+    $file = Join-Path $script:BackupDir (($Key -replace '[^\w.{}-]', '_') + '.reg')
+    $null = & reg.exe export $Key $file /y
+    if ($LASTEXITCODE -ne 0) { throw "reg.exe exit code $LASTEXITCODE" }
+}
+
+function Invoke-ProductUninstall {
+    param($Product)
+
+    $command = Get-UninstallCommand $Product
+    $script:UninstallExitCode = $null
+    $description = "Uninstall '$($Product.Name)' with $($command.Kind) command: $($command.FilePath) $($command.Arguments)"
+    $done = Invoke-Change $description {
+        if ($command.Kind -ne 'MSI' -and -not (Test-Path -LiteralPath $command.FilePath)) {
+            throw "uninstaller not found: $($command.FilePath)"
+        }
+        $exitCode = Invoke-ExternalProcess $command.FilePath $command.Arguments
+        $script:UninstallExitCode = $exitCode
+        if ($exitCode -in 3010, 1641) { $script:RebootRequired = $true }
+        elseif ($exitCode -notin 0, 1605, 1614) { throw "exit code $exitCode" }   # 1605/1614: already removed
+    }
+    if (-not $done) { return $false }
+
+    $registryPath = "Registry::$($Product.RegistryKey)"
+    if ($script:UninstallExitCode -in 1605, 1614 -and (Test-Path -LiteralPath $registryPath)) {
+        return Invoke-Change "Remove orphan entry '$($Product.Name)' (Windows no longer knows this product)" {
+            Export-RegistryKey $Product.RegistryKey
+            Remove-Item -LiteralPath $registryPath -Recurse -Force -ErrorAction Stop
+        }
+    }
+    return $true
+}
+
 # --- Java registry keys ---------------------------------------
 
 function Test-JavaRegistryKey {
@@ -457,11 +492,7 @@ else {
     if (-not $backupFailed) {
         foreach ($key in $backupKeys) {
             if (-not (Test-Path -LiteralPath ('Registry::' + $key))) { continue }
-            $file = Join-Path $script:BackupDir (($key -replace '[\\ :]', '_') + '.reg')
-            $exported = Invoke-Change "Export $key" {
-                $null = & reg.exe export $key $file /y
-                if ($LASTEXITCODE -ne 0) { throw "reg.exe exit code $LASTEXITCODE" }
-            }
+            $exported = Invoke-Change "Export $key" { Export-RegistryKey $key }
             if (-not $exported) { $backupFailed = $true }
         }
     }
@@ -528,17 +559,7 @@ foreach ($product in $products) {
     Write-Status "Found: $label [$($product.Publisher)]" 'INFO'
 }
 foreach ($product in $products) {
-    $command = Get-UninstallCommand $product
-    $description = "Uninstall '$($product.Name)' with $($command.Kind) command: $($command.FilePath) $($command.Arguments)"
-    $done = Invoke-Change $description {
-        if ($command.Kind -ne 'MSI' -and -not (Test-Path -LiteralPath $command.FilePath)) {
-            throw "uninstaller not found: $($command.FilePath)"
-        }
-        $exitCode = Invoke-ExternalProcess $command.FilePath $command.Arguments
-        if ($exitCode -in 3010, 1641) { $script:RebootRequired = $true }
-        elseif ($exitCode -notin 0, 1605, 1614) { throw "exit code $exitCode" }   # 1605/1614: already removed
-    }
-    if (-not $done) { $uninstallFailed = $true }
+    if (-not (Invoke-ProductUninstall $product)) { $uninstallFailed = $true }
 }
 if ($products.Count -gt 0 -and -not $DryRun) {
     foreach ($left in @(Get-JavaProduct)) {

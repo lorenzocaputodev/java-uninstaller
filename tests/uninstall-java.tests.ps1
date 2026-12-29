@@ -137,6 +137,35 @@ $quiet = Get-UninstallCommand ([pscustomobject]@{ Key = 'App'; Uninstall = '"C:\
 Assert-Equal $quiet.Kind 'quiet' 'quiet string preferred'
 Assert-Equal $quiet.Arguments '--quiet' 'quiet arguments'
 
+# --- Orphan entries -------------------------------------------
+$orphanPath = 'Software\JavaUninstallerTest-' + [guid]::NewGuid().ToString('N')
+$script:BackupDir = Join-Path $env:TEMP ('java-uninstaller-test-' + [guid]::NewGuid().ToString('N'))
+$script:FakeExitCode = 0
+function Invoke-ExternalProcess { return $script:FakeExitCode }
+try {
+    $null = New-Item -ItemType Directory -Path $script:BackupDir
+    $orphanKey = "HKEY_CURRENT_USER\$orphanPath\$guid"
+    [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("$orphanPath\$guid").Close()
+    $orphan = [pscustomobject]@{ Name = 'Java 8 Update 361'; Key = $guid; RegistryKey = $orphanKey; Uninstall = "MsiExec.exe /X$guid"; QuietUninstall = ''; WindowsInstaller = 1 }
+
+    $script:FakeExitCode = 1603
+    Assert-Equal (Invoke-ProductUninstall $orphan) $false 'failed uninstall reported'
+    Assert-Equal (Test-Path -LiteralPath "Registry::$orphanKey") $true 'entry kept after a failed uninstall'
+
+    $script:FakeExitCode = 1605
+    Assert-Equal (Invoke-ProductUninstall $orphan) $true 'orphan entry does not block the cleanup'
+    Assert-Equal (Test-Path -LiteralPath "Registry::$orphanKey") $false 'orphan entry removed'
+    Assert-Equal @(Get-ChildItem -LiteralPath $script:BackupDir -Filter '*.reg').Count 1 'orphan entry saved in the backup'
+
+    $script:FakeExitCode = 3010
+    Assert-Equal (Invoke-ProductUninstall $orphan) $true 'exit 3010 succeeds'
+    Assert-Equal $script:RebootRequired $true 'exit 3010 requires a restart'
+}
+finally {
+    Remove-Item -LiteralPath $script:BackupDir -Recurse -Force -ErrorAction SilentlyContinue
+    [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($orphanPath, $false)
+}
+
 # --- PATH cleanup ---------------------------------------------
 $javaPathEntries = @(
     'C:\Program Files\Common Files\Oracle\Java\javapath',
