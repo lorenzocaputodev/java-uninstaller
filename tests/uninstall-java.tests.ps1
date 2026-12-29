@@ -25,7 +25,7 @@ $logRoot = Join-Path $env:TEMP ('script-test-' + [guid]::NewGuid().ToString('N')
 $null = New-Item -ItemType Directory -Path "$logRoot\out" -Force
 Push-Location $logRoot
 try { Initialize-Log '.\out' } finally { Pop-Location }
-$relativeLogDir = $script:LogDir
+$relativeLogFound = Test-Path -LiteralPath "$logRoot\out\uninstall-java-log.txt"
 $script:LogFile = $null
 $script:LogDir = $null
 Remove-Item -LiteralPath $logRoot -Recurse -Force
@@ -41,7 +41,7 @@ function Assert-Equal {
     Write-Host "FAIL: $Name`n      expected: $Expected`n      actual:   $Actual" -ForegroundColor Red
 }
 
-Assert-Equal $relativeLogDir "$logRoot\out" 'relative output folder follows the PowerShell location'
+Assert-Equal $relativeLogFound $true 'relative output folder follows the PowerShell location'
 
 # --- Product detection ----------------------------------------
 $javaNames = @(
