@@ -3,7 +3,7 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-29
 
 ### Added
 - Orphan *Programs and Features* entries (products Windows Installer no longer knows) are saved in the backup and removed, instead of blocking the cleanup at every run.
@@ -58,5 +58,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 Initial release.
 
+[1.2.0]: https://github.com/lorenzocaputodev/java-uninstaller/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/lorenzocaputodev/java-uninstaller/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/lorenzocaputodev/java-uninstaller/releases/tag/v1.0.0
