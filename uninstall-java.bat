@@ -101,7 +101,7 @@ set "RC=%errorlevel%"
 echo.
 echo ============================================================
 if "%RC%"=="0" goto :finished_ok
-if "%RC%"=="1" goto :finished_warnings
+if "%RC%"=="10" goto :finished_warnings
 goto :finished_error
 
 :finished_ok

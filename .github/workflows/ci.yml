@@ -39,4 +39,5 @@ jobs:
         shell: powershell
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File uninstall-java.ps1 -DryRun
-          if ($LASTEXITCODE -gt 1) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -notin 0, 10) { exit 1 }
+          exit 0

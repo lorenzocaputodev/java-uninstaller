@@ -13,8 +13,9 @@
 #
 #  Exit codes:
 #    0  completed, nothing left behind
-#    1  completed with warnings (see the log)
 #    2  fatal error (e.g. not running as administrator)
+#   10  completed with warnings (see the log)
+#    1  is what PowerShell returns when it cannot run the script
 # ============================================================
 [CmdletBinding()]
 param(
@@ -491,8 +492,11 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
 Initialize-Log -Directory $OutputDir
 $mode = if ($DryRun) { 'DRY RUN (nothing will be changed)' } else { 'REMOVAL' }
 Out-Log "Java Uninstaller - $mode - $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')" 'White'
-Out-Log "Running as: $env:USERDOMAIN\$env:USERNAME" 'DarkGray'
 
+if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
+    Write-Status 'This is the 32-bit PowerShell, which cannot see 64-bit Java. Run uninstall-java.bat instead.' 'ERR'
+    exit 2
+}
 if (-not (Test-IsAdministrator)) {
     if ($DryRun) {
         Write-Status 'Not running as administrator: the preview may be incomplete' 'WARN'
@@ -650,7 +654,7 @@ else {
 
 # 7) Environment -------------------------------------------------
 Write-Step 7 'Cleaning environment variables and PATH'
-Write-Status "User-level changes apply to the account running this script ($env:USERNAME)" 'INFO'
+Write-Status 'User-level changes apply only to the account running this script' 'INFO'
 $writable = -not $DryRun
 if ($uninstallFailed) {
     Write-Status 'Skipped: Java is still installed, so JAVA_HOME and PATH are kept' 'SKIP'
@@ -684,6 +688,6 @@ if ($script:BackupDir -and (Test-Path -LiteralPath $script:BackupDir)) { Write-S
 if ($script:LogFile) { Write-Status "Log: $($script:LogFile)" 'INFO' }
 if ($script:WarningCount -gt 0) {
     Write-Status "Completed with $($script:WarningCount) warning(s)" 'INFO'
-    exit 1
+    exit 10
 }
 exit 0
