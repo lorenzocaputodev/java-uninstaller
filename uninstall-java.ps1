@@ -145,6 +145,7 @@ function Initialize-Log {
     foreach ($dir in @($Directory, $env:TEMP)) {
         if (-not $dir) { continue }
         try {
+            $dir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($dir)
             $path = Join-Path $dir 'uninstall-java-log.txt'
             [IO.File]::WriteAllText($path, '', $Utf8NoBom)
             $script:LogFile = $path

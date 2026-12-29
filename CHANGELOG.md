@@ -24,6 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - winget refused to uninstall a package installed in more than one version, and tried to uninstall a non-existent `AdoptOpenJDK` package.
 - A `JAVA_HOME` pointing to a non-Java folder could remove unrelated `PATH` entries, including those of Windows.
 - From the 32-bit PowerShell the script reported success without seeing 64-bit Java: it now stops with an error.
+- A relative `-OutputDir` could put the log and the backup in two different folders.
 - The unit tests could pass even if a function was missing.
 
 ## [1.1.0] - 2026-09-29

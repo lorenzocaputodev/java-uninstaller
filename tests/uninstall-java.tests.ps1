@@ -20,6 +20,16 @@ if ($marker -lt 0) { throw 'Main marker not found in uninstall-java.ps1' }
 . ([scriptblock]::Create($source.Substring(0, $marker)))
 $ErrorActionPreference = 'Stop'
 
+# --- Relative output folder ---
+$logRoot = Join-Path $env:TEMP ('script-test-' + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path "$logRoot\out" -Force
+Push-Location $logRoot
+try { Initialize-Log '.\out' } finally { Pop-Location }
+$relativeLogDir = $script:LogDir
+$script:LogFile = $null
+$script:LogDir = $null
+Remove-Item -LiteralPath $logRoot -Recurse -Force
+
 $script:Failures = 0
 $script:Checks = 0
 
@@ -30,6 +40,8 @@ function Assert-Equal {
     $script:Failures++
     Write-Host "FAIL: $Name`n      expected: $Expected`n      actual:   $Actual" -ForegroundColor Red
 }
+
+Assert-Equal $relativeLogDir "$logRoot\out" 'relative output folder follows the PowerShell location'
 
 # --- Product detection ----------------------------------------
 $javaNames = @(
