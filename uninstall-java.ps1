@@ -616,6 +616,10 @@ else {
 Write-Step 7 'Cleaning environment variables and PATH'
 Write-Status "User-level changes apply to the account running this script ($env:USERNAME)" 'INFO'
 $writable = -not $DryRun
+if ($uninstallFailed) {
+    Write-Status 'Skipped: Java is still installed, so JAVA_HOME and PATH are kept' 'SKIP'
+    $scopes = @()
+}
 foreach ($scope in $scopes) {
     $key = $scope.Hive.OpenSubKey($scope.SubKey, $writable)
     if (-not $key) {
@@ -626,7 +630,7 @@ foreach ($scope in $scopes) {
     finally { $key.Close() }
 }
 foreach ($javaHome in $javaHomes) {
-    if (Test-Path -LiteralPath $javaHome) {
+    if (-not $uninstallFailed -and (Test-Path -LiteralPath $javaHome)) {
         Write-Status "The old JAVA_HOME folder still exists and was not touched: $javaHome" 'INFO'
     }
 }
