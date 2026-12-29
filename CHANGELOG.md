@@ -3,6 +3,29 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Orphan *Programs and Features* entries (products Windows Installer no longer knows) are saved in the backup and removed, instead of blocking the cleanup at every run.
+- Detection of Java 5 (`J2SE ...`).
+- Time limit for the winget step.
+
+### Changed
+- Exit code for "completed with warnings" is now `10`. `1` is what PowerShell returns when it cannot run the script at all, and the two cases could not be told apart.
+- `JAVA_HOME` and the Java `PATH` entries are kept if a product failed to uninstall, because Java is still there.
+- winget problems are no longer counted as warnings: the next step checks and uninstalls whatever is left.
+- The log no longer contains the computer and user name.
+
+### Fixed
+- A damaged registry entry of any other program hid every Java product: the script deleted the Java folders and reported success without uninstalling anything.
+- `JavaSoft\Prefs`, where other Java programs save their settings, was deleted.
+- Pressing Ctrl+C at the menu and then answering `N` started the removal.
+- Nothing happened after the administrator prompt when the folder name contained characters such as `&` or `(1)`; scripts on a network drive now get a clear message.
+- winget refused to uninstall a package installed in more than one version, and tried to uninstall a non-existent `AdoptOpenJDK` package.
+- A `JAVA_HOME` pointing to a non-Java folder could remove unrelated `PATH` entries, including those of Windows.
+- From the 32-bit PowerShell the script reported success without seeing 64-bit Java: it now stops with an error.
+- The unit tests could pass even if a function was missing.
+
 ## [1.1.0] - 2026-09-29
 
 ### Added
