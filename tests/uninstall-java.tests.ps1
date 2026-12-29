@@ -92,6 +92,26 @@ finally {
     [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($uninstallKeyPath, $false)
 }
 
+# --- JavaSoft key: preferences of other programs --------------
+$javaSoftPath = 'Software\JavaUninstallerTest-' + [guid]::NewGuid().ToString('N')
+try {
+    foreach ($subKey in 'Prefs\com\example', 'Java Update\Policy') {
+        [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("$javaSoftPath\$subKey").Close()
+    }
+    Set-ItemProperty -LiteralPath "HKCU:\$javaSoftPath" -Name 'InstallStatus' -Value 1
+    Assert-Equal (Test-JavaRegistryKey "HKCU:\$javaSoftPath") $true 'key with Java data must be cleaned'
+    Remove-JavaRegistryKey "HKCU:\$javaSoftPath"
+    Assert-Equal (Test-Path "HKCU:\$javaSoftPath\Prefs\com\example") $true 'Prefs of other programs kept'
+    Assert-Equal (Test-Path "HKCU:\$javaSoftPath\Java Update") $false 'Java subkeys removed'
+    Assert-Equal @((Get-Item "HKCU:\$javaSoftPath").GetValueNames()).Count 0 'Java values removed'
+    Assert-Equal (Test-JavaRegistryKey "HKCU:\$javaSoftPath") $false 'key with only Prefs is already clean'
+
+    Remove-Item -LiteralPath "HKCU:\$javaSoftPath\Prefs" -Recurse
+    Remove-JavaRegistryKey "HKCU:\$javaSoftPath"
+    Assert-Equal (Test-Path "HKCU:\$javaSoftPath") $false 'key without Prefs removed entirely'
+}
+finally { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($javaSoftPath, $false) }
+
 # --- Uninstall command parsing --------------------------------
 $quoted = Split-CommandLine '"C:\Program Files\App\unins000.exe" /x /y'
 Assert-Equal $quoted.FilePath 'C:\Program Files\App\unins000.exe' 'quoted path'

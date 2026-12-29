@@ -286,6 +286,35 @@ function Get-UninstallCommand {
     return [pscustomobject]@{ Kind = 'best-effort'; FilePath = $command.FilePath; Arguments = $arguments }
 }
 
+# --- Java registry keys ---------------------------------------
+
+function Test-JavaRegistryKey {
+    param([string]$Path)
+
+    $key = Get-Item -LiteralPath $Path -ErrorAction SilentlyContinue
+    if (-not $key) { return $false }
+    $names = @($key.GetSubKeyNames())
+    return $names.Count -ne 1 -or $names[0] -ne 'Prefs' -or $key.ValueCount -gt 0
+}
+
+function Remove-JavaRegistryKey {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    param([string]$Path)
+
+    $key = Get-Item -LiteralPath $Path -ErrorAction Stop
+    if ($key.GetSubKeyNames() -notcontains 'Prefs') {
+        Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop
+        return
+    }
+    foreach ($name in @($key.GetSubKeyNames() | Where-Object { $_ -ne 'Prefs' })) {
+        Remove-Item -LiteralPath (Join-Path $Path $name) -Recurse -Force -ErrorAction Stop
+    }
+    foreach ($name in @($key.GetValueNames())) {
+        if ($name) { Remove-ItemProperty -LiteralPath $Path -Name $name -Force -ErrorAction Stop }
+        else { Clear-Item -LiteralPath $Path -Force -ErrorAction Stop }
+    }
+}
+
 # --- Environment (registry) -----------------------------------
 
 function Test-JavaHomeFolder {
@@ -552,12 +581,13 @@ if ($uninstallFailed) {
     Write-Status 'Skipped: some products could not be uninstalled (see warnings above)' 'SKIP'
 }
 else {
-    $existingKeys = @($RegistryKeysToRemove | Where-Object { Test-Path -LiteralPath $_ })
+    $existingKeys = @($RegistryKeysToRemove | Where-Object { Test-JavaRegistryKey $_ })
     if ($existingKeys.Count -eq 0) {
         Write-Status 'No Java registry key found' 'INFO'
     }
     foreach ($key in $existingKeys) {
-        $null = Invoke-Change "Delete registry key $key" { Remove-Item -LiteralPath $key -Recurse -Force -ErrorAction Stop }
+        $prefs = if (Test-Path -LiteralPath "$key\Prefs") { ' (except Prefs: settings of other Java programs)' } else { '' }
+        $null = Invoke-Change "Delete registry key $key$prefs" { Remove-JavaRegistryKey $key }
     }
 }
 
