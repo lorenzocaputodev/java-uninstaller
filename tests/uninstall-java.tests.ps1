@@ -137,6 +137,24 @@ $quiet = Get-UninstallCommand ([pscustomobject]@{ Key = 'App'; Uninstall = '"C:\
 Assert-Equal $quiet.Kind 'quiet' 'quiet string preferred'
 Assert-Equal $quiet.Arguments '--quiet' 'quiet arguments'
 
+# --- winget ---------------------------------------------------
+$captured = Invoke-CapturedProcess -FilePath "$env:SystemRoot\System32\cmd.exe" -Arguments '/c echo hello& exit 5' -TimeoutSeconds 30
+Assert-Equal $captured.ExitCode 5 'captured exit code'
+Assert-Equal $captured.Output.Trim() 'hello' 'captured output'
+
+$timeoutMessage = ''
+try { $null = Invoke-CapturedProcess -FilePath "$env:SystemRoot\System32\ping.exe" -Arguments '-n 30 127.0.0.1' -TimeoutSeconds 1 }
+catch { $timeoutMessage = $_.Exception.Message }
+Assert-Equal $timeoutMessage 'timed out after 1 seconds' 'stuck process is stopped'
+
+$wingetList = @'
+Name                        Id                             Version  Source
+AdoptOpenJDK JDK 8          AdoptOpenJDK.OpenJDK.8         8.0.292  winget
+Eclipse Temurin JDK 25.0.5  EclipseAdoptium.Temurin.25.JDK 25.0.5.8 winget
+Eclipse Temurin JDK 25.0.5  EclipseAdoptium.Temurin.25.JDK 25.0.5.1 winget
+'@
+Assert-Equal ((Get-WingetJavaId $wingetList) -join ',') 'AdoptOpenJDK.OpenJDK.8,EclipseAdoptium.Temurin.25.JDK' 'winget package IDs'
+
 # --- Orphan entries -------------------------------------------
 $orphanPath = 'Software\JavaUninstallerTest-' + [guid]::NewGuid().ToString('N')
 $script:BackupDir = Join-Path $env:TEMP ('java-uninstaller-test-' + [guid]::NewGuid().ToString('N'))

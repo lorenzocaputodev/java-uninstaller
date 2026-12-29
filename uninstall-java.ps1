@@ -37,6 +37,7 @@ $script:EnvironmentChanged = $false
 
 $TotalSteps = 7
 $UninstallTimeoutSeconds = 600
+$WingetListTimeoutSeconds = 120
 
 # --- Detection rules ------------------------------------------
 
@@ -44,7 +45,7 @@ $JavaProcessNames = 'java', 'javaw', 'javaws', 'jp2launcher', 'jusched', 'juchec
 
 # winget package IDs (prefix match); anything else is handled by the registry step.
 $WingetIdPrefixes = 'Oracle.JDK', 'Oracle.JavaRuntimeEnvironment', 'EclipseAdoptium.Temurin',
-'Azul.Zulu', 'Microsoft.OpenJDK', 'Amazon.Corretto', 'BellSoft.Liberica', 'AdoptOpenJDK'
+'Azul.Zulu', 'Microsoft.OpenJDK', 'Amazon.Corretto', 'BellSoft.Liberica', 'AdoptOpenJDK.'
 $WingetIdPattern = '(?<![\w.\-])(?:' + (($WingetIdPrefixes | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')[\w.\-]*'
 
 # DisplayName patterns of the "Uninstall" registry entries that are treated as Java.
@@ -207,6 +208,30 @@ function Invoke-ExternalProcess {
         throw "timed out after $UninstallTimeoutSeconds seconds"
     }
     return $process.ExitCode
+}
+
+function Invoke-CapturedProcess {
+    param([string]$FilePath, [string]$Arguments, [int]$TimeoutSeconds)
+
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo $FilePath, $Arguments
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.StandardOutputEncoding = $Utf8NoBom
+    $process = [System.Diagnostics.Process]::Start($startInfo)
+    $output = $process.StandardOutput.ReadToEndAsync()
+    if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+        $null = & "$env:SystemRoot\System32\taskkill.exe" /PID $process.Id /T /F 2>&1
+        throw "timed out after $TimeoutSeconds seconds"
+    }
+    $text = if ($output.Wait(5000)) { $output.Result } else { '' }
+    return [pscustomobject]@{ ExitCode = $process.ExitCode; Output = $text }
+}
+
+function Get-WingetJavaId {
+    param([string]$Text)
+
+    return @([regex]::Matches($Text, $WingetIdPattern) | ForEach-Object { $_.Value } | Select-Object -Unique)
 }
 
 # --- Java products (registry) ---------------------------------
@@ -524,26 +549,37 @@ $javaHomes = @(Get-JavaHome $scopes)
 
 # 3) winget ------------------------------------------------------
 Write-Step 3 'Uninstalling known packages via winget'
-if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+$winget = (Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+if (-not $winget) {
     Write-Status 'winget is not available on this system' 'SKIP'
 }
 else {
     # "winget uninstall --name" fails when several packages match, so resolve exact IDs first.
+    # Problems here are not warnings: step 4 uninstalls whatever winget leaves behind.
     $wingetIds = @()
-    foreach ($prefix in $WingetIdPrefixes) {
-        $output = & winget list --id $prefix --accept-source-agreements --disable-interactivity 2>&1 | Out-String
-        foreach ($match in [regex]::Matches($output, $WingetIdPattern)) { $wingetIds += $match.Value }
-    }
-    $wingetIds = @($wingetIds | Select-Object -Unique)
-    if ($wingetIds.Count -eq 0) {
-        Write-Status 'No Java package known to winget is installed' 'INFO'
-    }
-    foreach ($id in $wingetIds) {
-        $null = Invoke-Change "winget uninstall $id" {
-            $output = & winget uninstall --id $id --exact --silent --disable-interactivity --accept-source-agreements 2>&1 | Out-String
-            Write-NativeOutput $output
-            if ($LASTEXITCODE -ne 0) { throw "winget exit code $LASTEXITCODE" }
+    try {
+        foreach ($prefix in $WingetIdPrefixes) {
+            $listed = Invoke-CapturedProcess $winget "list --id $prefix --accept-source-agreements --disable-interactivity" $WingetListTimeoutSeconds
+            $wingetIds += Get-WingetJavaId $listed.Output
         }
+        if ($wingetIds.Count -eq 0) { Write-Status 'No Java package known to winget is installed' 'INFO' }
+    }
+    catch { Write-Status "winget did not answer ($($_.Exception.Message)): continuing with the next step" 'INFO' }
+
+    foreach ($id in @($wingetIds | Select-Object -Unique)) {
+        $arguments = "uninstall --id $id --exact --all-versions --silent --disable-interactivity --accept-source-agreements"
+        if ($DryRun) {
+            Write-Status "Would run: winget $arguments" 'DRY'
+            continue
+        }
+        try {
+            $result = Invoke-CapturedProcess $winget $arguments $UninstallTimeoutSeconds
+            Write-NativeOutput $result.Output
+            if ($result.Output -match '\b(3010|1641)\b') { $script:RebootRequired = $true }
+            if ($result.ExitCode -ne 0) { throw "exit code $($result.ExitCode)" }
+            Write-Status "winget uninstall $id" 'OK'
+        }
+        catch { Write-Status "winget did not complete $id ($($_.Exception.Message)): the next step checks it" 'INFO' }
     }
 }
 
